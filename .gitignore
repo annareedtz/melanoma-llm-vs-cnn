@@ -1,0 +1,24 @@
+# Data and images are never committed
+*.zip
+*.jpg
+*.jpeg
+images/
+data/
+
+# Large model weights
+*.pt
+*.pth
+
+# Python and environments
+venv/
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Secrets
+.env
+*.key
+
+# macOS
+.DS_Store
