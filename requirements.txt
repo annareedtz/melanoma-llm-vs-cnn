@@ -6,9 +6,11 @@ scikit-learn>=1.4
 pandas>=2.0
 numpy>=1.26
 pillow>=10.0
-# LLM arms (only needed if you run the notebook outside Colab)
+# LLM arms
 openai>=1.40
 anthropic>=0.34
 # Analysis
 statsmodels>=0.14
 matplotlib>=3.8
+scipy>=1.11
+jupyter>=1.0

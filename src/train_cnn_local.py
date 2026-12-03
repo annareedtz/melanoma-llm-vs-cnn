@@ -7,7 +7,7 @@ Increment 1: training with class weighting and early stopping on AUC, threshold 
 The test set is only split and saved here, never evaluated.
 
 Usage (in Terminal, from the folder with this file):
-    python3 train_cnn_local.py --data-dir ~/ham10000
+    python3 src/train_cnn_local.py --data-dir ../ham10000 --out-dir results/cnn
 Options:
     --split-only           only make and save the split (fast), no training
     --archs efficientnet_b0   train only one model

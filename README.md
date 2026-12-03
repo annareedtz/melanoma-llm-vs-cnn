@@ -10,10 +10,12 @@ We compare general-purpose multimodal large language models (GPT-4o and Claude, 
 
 ```
 src/train_cnn_local.py            Data split (Increment 0) and CNN training (Increment 1)
-notebooks/ham10000_llm_arms.ipynb LLM pilot (Increment 2) and test run (Increment 3), Google Colab
-analysis/                         Statistical analysis, tables and figures (Increment 5)
+src/predict_cnn_test.py           CNN predictions on the frozen test set (Increment 3, run once)
+notebooks/ham10000_llm_arms.ipynb LLM pilot (Increment 2) and test run (Increment 3)
+analysis/analyze.py               Statistical analysis, tables and figures (Increment 5)
 results/cnn/                      Frozen splits, training logs, thresholds, software versions
 results/llm/                      Prompts, raw LLM outputs, tidy predictions
+results/analysis/                 Tables (CSV + LaTeX), figures (PNG + PDF), summary
 requirements.txt                  Python packages
 ```
 
@@ -27,7 +29,15 @@ Download HAM10000 from Harvard Dataverse, doi:[10.7910/DVN/DBW86T](https://doi.o
 - `HAM10000_images_part_2.zip`
 - `HAM10000_metadata`
 
-Put them in a folder **outside** this repository, e.g. `~/ham10000`.
+Put them in a folder called `ham10000` **next to** this repository folder (not inside it):
+
+```
+Assignment_3/
+├── ham10000/               the three downloaded files (never committed)
+└── melanoma-llm-vs-cnn/    this repository
+```
+
+All commands below are run from inside `melanoma-llm-vs-cnn`.
 
 ## 2. Set up Python
 
@@ -42,8 +52,8 @@ pip install -r requirements.txt
 Run from the repository folder:
 
 ```
-python3 src/train_cnn_local.py --data-dir ~/ham10000 --out-dir results/cnn --split-only
-python3 src/train_cnn_local.py --data-dir ~/ham10000 --out-dir results/cnn --workers 6
+python3 src/train_cnn_local.py --data-dir ../ham10000 --out-dir results/cnn --split-only
+python3 src/train_cnn_local.py --data-dir ../ham10000 --out-dir results/cnn --workers 6
 ```
 
 - The split is by lesion with a fixed seed (42), so the same split is produced every time. The script refuses to overwrite an existing `test_ids.csv` with a different split.
@@ -55,7 +65,15 @@ Hardware used: Apple M4 Pro (PyTorch MPS backend). Exact software versions are i
 
 ## 4. LLM arms
 
-Open `notebooks/ham10000_llm_arms.ipynb` in Google Colab. It reads the split files from `results/cnn/` (copy them to the Drive folder set in the notebook) and needs API keys stored as Colab secrets (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`).
+Run `notebooks/ham10000_llm_arms.ipynb` in Jupyter on your own computer (or in Google Colab). Locally, set the API keys in Terminal and start Jupyter from the repository folder:
+
+```
+export OPENAI_API_KEY="..."
+export ANTHROPIC_API_KEY="..."
+jupyter notebook
+```
+
+The notebook reads the split files from `results/cnn/` and writes everything to `results/llm/`. Data sharing for model training must be turned off in both API accounts (condition from UiT's data protection officer, Sikt).
 
 - One request per image, no conversation history, random order, temperature 0, original image resolution.
 - Few-shot: 4 fixed, histopathology-confirmed examples from the training pool (2 melanoma, 2 nevi).
@@ -63,13 +81,34 @@ Open `notebooks/ham10000_llm_arms.ipynb` in Google Colab. It reads the split fil
 - 50 test images are queried 3 times per arm to measure test–retest agreement.
 - Every request is logged with model version, time (UTC), tokens and raw answer.
 
-Copy the outputs (`prompts_*.json`, `val_*.jsonl`, `test_*.jsonl`, `llm_test_predictions.csv`, `retest_ids.json`) to `results/llm/`.
+Outputs in `results/llm/`: `prompts_*.json`, `val_*.jsonl`, `test_*.jsonl`, `retest_ids.json`, `llm_test_predictions.csv`.
 
 Model identifiers and run dates: see `results/llm/llm_test_predictions.csv` (columns `model_version`, `time_utc`).
 
-## 5. Analysis
+## 5. CNN test predictions (once)
 
-See `analysis/`. Primary outcomes: sensitivity, specificity and AUC with 95 % bootstrap confidence intervals (2 000 resamples). Paired comparisons: McNemar's test (sensitivity, specificity) and DeLong's test (AUC), Bonferroni-corrected.
+When the test set and thresholds are frozen:
+
+```
+python3 src/predict_cnn_test.py --data-dir ../ham10000 --out-dir results/cnn --confirm-frozen
+```
+
+This writes `results/cnn/cnn_test_predictions.csv`. The script refuses to overwrite an existing file.
+
+## 6. Analysis
+
+```
+python3 analysis/analyze.py
+```
+
+- Main analysis: repeat 1 of every LLM arm; invalid answers count as wrong and get the worst-case probability for AUC (0 for a melanoma, 1 for a nevus).
+- Sensitivity, specificity, accuracy, F1 and AUC with 95 % stratified, paired bootstrap CIs (2 000 resamples, seed 42).
+- Paired comparisons of each LLM arm with the best CNN (chosen on validation AUC) and of few-shot with zero-shot (SQ1): McNemar's exact test for sensitivity (melanomas) and specificity (nevi), DeLong's test for AUC, Bonferroni correction across all comparisons.
+- Comparability with the CNN is reported against the prespecified margin of 0.05 AUC, both as planned (|ΔAUC| < 0.05 and CI including 0) and as non-inferiority (lower CI bound > −0.05).
+- Test–retest agreement (SQ2): share of images with identical answers, Fleiss' κ and mean pairwise Cohen's κ over 3 repeats, with invalid answers as a separate category.
+- Sensitivity analysis with invalid answers excluded.
+
+Outputs are written to `results/analysis/`.
 
 ## Ethics and data
 
