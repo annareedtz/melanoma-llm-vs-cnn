@@ -1,0 +1,8 @@
+{
+  "python": "3.9.6",
+  "torch": "2.8.0",
+  "timm": "1.0.30",
+  "sklearn": "1.6.1",
+  "machine": "macOS-15.7.3-arm64-arm-64bit",
+  "device": "mps"
+}
