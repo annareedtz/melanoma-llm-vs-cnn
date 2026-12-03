@@ -1,0 +1,16 @@
+\begin{table}[ht]
+\centering
+\small
+\caption{Test–retest agreement of the LLM arms (SQ2); invalid answers as a separate category.}
+\label{tab:table_retest}
+\begin{tabular}{llllll}
+\hline
+Arm & Model & Images & Identical in all 3 repeats, \% & Fleiss' κ & Mean pairwise Cohen's κ \\
+\hline
+LLM-1a & GPT-4o zero-shot & 50 & 84.0 & 0.758 & 0.758 \\
+LLM-1b & GPT-4o few-shot & 50 & 86.0 & 0.826 & 0.827 \\
+LLM-2a & Claude zero-shot & 50 & 94.0 & 0.919 & 0.919 \\
+LLM-2b & Claude few-shot & 50 & 96.0 & 0.942 & 0.942 \\
+\hline
+\end{tabular}
+\end{table}
