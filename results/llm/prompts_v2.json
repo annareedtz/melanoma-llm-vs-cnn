@@ -1,0 +1,24 @@
+{
+  "prompt_version": "v2",
+  "zero_shot": "This is a research benchmark on the public, anonymised HAM10000 dermoscopy dataset. Your answer is not used for diagnosis or patient care; it is only compared with the histopathology result to measure model accuracy.\nThe image shows one melanocytic skin lesion. Give your best estimate of whether it is \"melanoma\" or \"nevus\". You must choose one, even if you are uncertain.\nAnswer only with JSON, no other text:\n{\"diagnosis\": \"melanoma\" | \"nevus\", \"p_melanoma\": <integer 0-100>}",
+  "few_shot_intro": "This is a research benchmark on the public, anonymised HAM10000 dermoscopy dataset. Your answer is not used for diagnosis or patient care; it is only compared with the histopathology result. Here are labelled example images from the same dataset.",
+  "few_shot_task": "Now give your best estimate for the following image, which shows one melanocytic skin lesion: is it \"melanoma\" or \"nevus\"? You must choose one, even if you are uncertain.\nAnswer only with JSON, no other text:\n{\"diagnosis\": \"melanoma\" | \"nevus\", \"p_melanoma\": <integer 0-100>}",
+  "few_shot_examples": [
+    [
+      "ISIC_0024932",
+      "melanoma"
+    ],
+    [
+      "ISIC_0027909",
+      "nevus"
+    ],
+    [
+      "ISIC_0027949",
+      "nevus"
+    ],
+    [
+      "ISIC_0032645",
+      "melanoma"
+    ]
+  ]
+}

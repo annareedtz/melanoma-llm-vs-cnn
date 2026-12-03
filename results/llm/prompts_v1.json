@@ -1,0 +1,24 @@
+{
+  "prompt_version": "v1",
+  "zero_shot": "You are assisting a research study on dermoscopic images.\nThe image shows one melanocytic skin lesion.\nClassify it as \"melanoma\" or \"nevus\".\nAnswer only with JSON:\n{\"diagnosis\": \"melanoma\" | \"nevus\", \"p_melanoma\": <integer 0-100>}",
+  "few_shot_intro": "You are assisting a research study on dermoscopic images. Here are labelled example images from the same dataset.",
+  "few_shot_task": "Now classify the following image, which shows one melanocytic skin lesion, as \"melanoma\" or \"nevus\".\nAnswer only with JSON:\n{\"diagnosis\": \"melanoma\" | \"nevus\", \"p_melanoma\": <integer 0-100>}",
+  "few_shot_examples": [
+    [
+      "ISIC_0024932",
+      "melanoma"
+    ],
+    [
+      "ISIC_0027909",
+      "nevus"
+    ],
+    [
+      "ISIC_0027949",
+      "nevus"
+    ],
+    [
+      "ISIC_0032645",
+      "melanoma"
+    ]
+  ]
+}
