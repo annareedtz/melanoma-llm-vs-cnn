@@ -1,0 +1,7 @@
+{
+  "arch": "resnet50",
+  "val_auc": 0.83,
+  "threshold": 0.7787027359008789,
+  "val_sens": 0.7,
+  "val_spec": 0.9
+}

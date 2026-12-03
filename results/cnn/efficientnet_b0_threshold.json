@@ -1,0 +1,7 @@
+{
+  "arch": "efficientnet_b0",
+  "val_auc": 0.9,
+  "threshold": 0.2627149224281311,
+  "val_sens": 0.95,
+  "val_spec": 0.8
+}

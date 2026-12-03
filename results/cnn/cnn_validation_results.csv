@@ -1,0 +1,3 @@
+arch,val_auc,threshold,val_sens,val_spec
+resnet50,0.83,0.7787027359008789,0.7,0.9
+efficientnet_b0,0.9,0.2627149224281311,0.95,0.8
