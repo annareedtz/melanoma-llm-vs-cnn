@@ -1,0 +1,533 @@
+% ============================================================================
+%  INF-3770 Group assignment 3
+%  Compile with XeLaTeX (Overleaf: Menu -> Compiler -> XeLaTeX).
+%  Figures: copy fig_roc.pdf, fig_forest.pdf and fig_confusion.pdf from results/analysis/ into figures/
+%  (or keep this folder inside the repository as report/, then they are found automatically).
+%  Everything marked with \todo{...} (red text) must be filled in or removed before submission.
+% ============================================================================
+\documentclass[12pt,a4paper]{article}
+
+% ---- Font: Times New Roman 12 pt ------------------------------------------
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{fontspec}
+  \IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
+\else
+  \usepackage[T1]{fontenc}
+  \usepackage{mathptmx}
+\fi
+
+% ---- Page layout: normal margins, 1.5 line spacing, single column ----------
+\usepackage[a4paper,margin=2.54cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+
+\usepackage{graphicx}
+\graphicspath{{figures/}{../results/analysis/}}
+% Shows a framed placeholder if a figure file is missing, so the report always compiles
+\newcommand{\figfile}[3]{\IfFileExists{figures/#1}{\includegraphics[width=#2\linewidth]{#1}}{\IfFileExists{../results/analysis/#1}{\includegraphics[width=#2\linewidth]{#1}}{\fbox{\parbox[c][#3\linewidth][c]{#2\linewidth}{\centering\textcolor{red}{Missing figure: copy #1 from results/analysis/ into figures/}}}}}}
+\usepackage{booktabs,tabularx,multirow,array}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{enumitem}
+\setlist{itemsep=1pt,topsep=3pt}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage{microtype}
+
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{\textbf{General-purpose multimodal language models versus fine-tuned convolutional neural networks for melanoma detection in dermoscopic images}}
+\author{Anna Reedtz, Timothée Bruniaux and Karim Nasri\\[4pt]
+\small UiT The Arctic University of Norway\\
+\small INF-3770 Health Informatics \textendash{} Group assignment 3}
+\date{5 December 2026}
+
+\begin{document}
+\maketitle
+
+% ============================================================================
+\begin{abstract}
+\normalsize\noindent Multimodal large language models (LLMs) are increasingly used to interpret skin images, but few studies compare them with dedicated convolutional neural networks (CNNs) on identical data. We classified 200 histopathology-confirmed dermoscopic images from HAM10000 (100 melanomas, 100 nevi) with GPT-4o and Claude Sonnet 5.5, zero-shot and few-shot, and with two fine-tuned CNNs. The best CNN, EfficientNet-B0, reached an AUC of 0.847. Claude zero-shot reached 0.791 (difference $-0.056$, 95\,\% CI $-0.125$ to $0.013$) with similar sensitivity and specificity; GPT-4o was significantly worse. Few-shot prompting did not help. Comparability could not be established.
+
+\medskip
+\noindent\textbf{Keywords:} melanoma; dermoscopy; large language models; convolutional neural networks; diagnostic accuracy
+\end{abstract}
+
+% ============================================================================
+\section{Introduction}
+
+Melanoma prognosis depends strongly on tumour thickness at excision, so early detection matters \cite{gershenwald2017}. Dermoscopy improves diagnostic accuracy compared with the naked eye \cite{vestergaard2008}, but separating early melanoma from atypical nevi remains difficult. Convolutional neural networks (CNNs) trained on large dermoscopic datasets have reached dermatologist-level accuracy in reader studies \cite{esteva2017,haenssle2018}. They need curated training data and validation, and they are specific to the task they were trained for.
+
+Since 2023, general-purpose multimodal large language models (LLMs) such as GPT-4o and Claude accept images and answer in natural language without task-specific training. They are cheap and widely available, which makes them tempting for triage in primary care or teledermatology. Their published accuracy for melanoma, however, varies from 44\,\% to about 90\,\% \cite{liu2024,reiter2026}, and few studies test an LLM and a CNN on the same images. Those that do disagree: Reiter et al.\ found ChatGPT-4 above two CNNs \cite{reiter2026}, while Chen et al.\ found vision-only models more accurate \cite{chen2025}. Whether a general-purpose LLM can match a dedicated CNN is therefore an open and practically relevant question.
+
+Following the course guidance, we do not develop a new tool but compare two existing solutions in a minimal, controlled experiment.
+
+\subsection{Two kinds of image AI}
+\textbf{Dedicated CNNs} are trained by supervised learning on thousands of labelled dermoscopic images. They output a probability per class, and a decision threshold turns it into a diagnosis. Once trained they are deterministic, fast and cheap to run, but their performance can drop on images from other cameras, clinics or populations.
+\textbf{General-purpose multimodal LLMs} are pretrained on very large collections of images and text from many domains, not specifically on dermoscopy. They are used through a prompt instead of training: the user describes the task and may add a few labelled examples (few-shot or in-context learning). They answer in text, but their output may vary between runs, depends on the wording of the prompt, and changes when the provider updates the model.
+For a health service the trade-off is practical: an LLM needs no training data or machine-learning expertise and is already in the hands of clinicians and patients, but if its accuracy is clearly below that of a dedicated CNN, this convenience comes at the cost of missed melanomas.
+
+\subsection{Research questions and hypotheses}
+
+\paragraph{Research question.} On histopathology-confirmed dermoscopic images, does a general-purpose multimodal LLM achieve diagnostic performance (sensitivity, specificity, AUC) comparable to a dedicated, fine-tuned CNN for distinguishing melanoma from benign melanocytic nevi?
+
+\begin{itemize}
+\item[\textbf{SQ1.}] Does few-shot prompting (labelled example images in the prompt) reduce the gap between LLMs and CNNs compared with zero-shot prompting?
+\item[\textbf{SQ2.}] Are LLM outputs stable across repeated queries of the same image?
+\end{itemize}
+
+\noindent A third sub-question on small lesions (SQ3) was part of the approved design but was not carried out (Section~\ref{sec:deviations}). Table~\ref{tab:pico} states the question in PICO form.
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{The research question in PICO form.}
+\label{tab:pico}
+\begin{tabularx}{\linewidth}{@{}p{2.4cm}L@{}}
+\toprule
+Population & Dermoscopic images of melanocytic lesions with histopathology-confirmed diagnosis (melanoma or benign nevus) from HAM10000\\
+Intervention & General-purpose multimodal LLMs (GPT-4o, Claude Sonnet 5.5), zero-shot and few-shot prompting\\
+Comparison & Dedicated CNNs (ResNet50, EfficientNet-B0) fine-tuned on the same data source\\
+Outcome & Sensitivity, specificity, AUC; secondary: accuracy, F1, invalid answers, test--retest agreement, cost\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Hypotheses (prespecified).} H$_0$: the sensitivity and specificity of the best LLM configuration do not differ from those of the best CNN. H$_1$: the fine-tuned CNN reaches higher AUC and specificity than zero-shot LLMs; few-shot prompting reduces but does not close the gap.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+\item A paired, head-to-head comparison of two current multimodal LLMs and two fine-tuned CNNs on one public, histopathology-confirmed test set, with thresholds, prompts and statistics fixed before the test set was used.
+\item The effect of few-shot prompting and the test--retest stability of both LLMs, measured within the same design.
+\item An open release of the code, the frozen test-set image IDs and all raw LLM outputs, so that others can reproduce or extend the comparison.
+\end{enumerate}
+
+% ============================================================================
+\section{Related work}
+
+\paragraph{Search.} In assignment 2 we searched MEDLINE (Ovid) and IEEE Xplore for studies from 2023--2026 that evaluated a general-purpose multimodal LLM on dermoscopic images with a melanoma-versus-benign task and reported at least one diagnostic measure. The search combined three concept blocks (melanoma, dermoscopy, LLM); a fourth block (CNN) only flagged head-to-head studies. Field-restricted free text was preferred over MeSH terms, because LLM terminology is indexed inconsistently in recent records (Table~\ref{tab:search}); in IEEE Xplore the same blocks were searched in all metadata fields. Of 59 unique records, 12 were assessed and 9 included (Figure~\ref{fig:prisma}) \cite{page2021}. Screening and data extraction used titles and abstracts, by one reviewer.
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{Ovid MEDLINE search (all lines restricted to title and abstract).}
+\label{tab:search}
+\begin{tabularx}{\linewidth}{@{}cLr@{}}
+\toprule
+\# & Search & Records\\
+\midrule
+1 & melanoma* OR "melanocytic lesion*" OR nevus OR nevi OR naevus OR naevi & 173\,336\\
+2 & dermoscop* OR dermatoscop* OR "epiluminescence microscop*" & 10\,255\\
+3 & "large language model*" OR LLM OR LLMs OR "multimodal model*" OR "vision language model*" OR "foundation model*" OR ChatGPT OR GPT* OR Gemini OR Claude OR LLaVA OR "generative artificial intelligence" OR "generative AI" & 43\,669\\
+4 & "convolutional neural network*" OR CNN OR CNNs OR "deep learning" OR ResNet* OR EfficientNet* OR "vision transformer*" & 136\,543\\
+5 & 1 AND 2 AND 3 & 23\\
+6 & limit 5 to (English language and yr = "2023--Current") & 22\\
+7 & 6 AND 4 (head-to-head flag) & 8\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[font=\footnotesize, node distance=4mm and 8mm,
+  box/.style={draw, rounded corners=2pt, align=center, text width=5.2cm, inner sep=4pt},
+  side/.style={draw, rounded corners=2pt, align=left, text width=5.6cm, inner sep=4pt},
+  arr/.style={-{Stealth[length=2mm]}}]
+\node[box] (id) {Records identified (n = 60)\\MEDLINE n = 22, IEEE Xplore n = 38};
+\node[box, below=of id] (sc) {Records screened (n = 59)};
+\node[box, below=of sc] (el) {Assessed for eligibility (n = 12)};
+\node[box, below=of el] (in) {Studies included (n = 9)\\3 compare an LLM and a CNN};
+\node[side, right=of id] (dup) {Duplicates removed (n = 1)};
+\node[side, right=of sc] (ex1) {Excluded (n = 47): LLM not used to classify, wrong image type or task, letters, reviews};
+\node[side, right=of el] (ex2) {Excluded (n = 3): no usable data in abstract};
+\draw[arr] (id) -- (sc); \draw[arr] (sc) -- (el); \draw[arr] (el) -- (in);
+\draw[arr] (id) -- (dup); \draw[arr] (sc) -- (ex1); \draw[arr] (el) -- (ex2);
+\end{tikzpicture}
+\caption{PRISMA 2020 flow diagram of the literature search (from assignment 2).}
+\label{fig:prisma}
+\end{figure}
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{Included studies (data extracted from abstracts).}
+\label{tab:studies}
+\begin{tabularx}{\linewidth}{@{}p{2.6cm}p{3.3cm}p{2.9cm}L@{}}
+\toprule
+Study & Models & Data & Main result\\
+\midrule
+Reiter 2026 \cite{reiter2026} & ChatGPT-4 vs two CNNs & 117 images, melanoma vs nevus & LLM above both CNNs (sens.\ 92\,\%, spec.\ 89\,\%); poor feature agreement with experts ($\kappa = 0.13$)\\
+Wan 2025 \cite{wan2025} & ChatGPT-4, LLaVA vs CNNs, Swin-B & HAM10000 subset & GPT-4 slightly above the best CNN, far below the vision transformer\\
+Chen 2025 \cite{chen2025} & VLMs vs CNNs and ViTs & HAM10000 & Vision-only models more accurate on clean images; VLMs more robust to perturbations\\
+Liu 2024 \cite{liu2024} & Claude 3 Opus, GPT-4 & 100 ISIC images & Accuracy 64\,\% and 44\,\%\\
+Wang 2025 \cite{wang2025} & GPT-5 vs GPT-4 family & ISIC, HAM10000 & High top-3 accuracy; melanomas still missed as benign\\
+Guler 2026 \cite{guler2026} & Claude, Gemini, GPT-5.4 & 52 lesions & Accuracy 58--62\,\%; prompt injection reduced accuracy to near 0\,\%\\
+Frederickson 2026 \cite{frederickson2026} & GPT-5.2 & MILK10k, 460 lesions & Moderate accuracy, consistent across skin tones\\
+Perlmutter 2026 \cite{perlmutter2026} & GPT-4 & PH2 & Sens.\ 52.5\,\%, spec.\ 72.5\,\%; below clinicians\\
+Moon 2025 \cite{moon2025} & VLMs with retrieved examples & Dermoscopy + metadata & Retrieval-augmented few-shot prompting improved F1\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Position of this study.} The nine studies (Table~\ref{tab:studies}) differ in dataset, class balance, prompt and model version, so their results cannot be compared directly. Only three test an LLM and a CNN on the same images \cite{chen2025,reiter2026,wan2025}, with conflicting conclusions, and none of these repeated LLM queries or used paired statistical tests. Studies with repeated queries or paired tests \cite{guler2026,liu2024,perlmutter2026} had no CNN comparator. Few-shot prompting has been shown to help \cite{moon2025}, but not against a fine-tuned CNN on a shared test set. Our study brings these elements together in one design, adopting Reiter et al.\ \cite{reiter2026} as the methodological template and extending it with a public test set, CNNs trained on a documented split, AUC with confidence intervals and paired tests.
+
+% ============================================================================
+\section{Methods}
+
+\subsection{Study design}
+A retrospective, cross-sectional, paired diagnostic-accuracy study: every model classified the same images, with histopathology as the reference standard (Figure~\ref{fig:design}). Reporting follows the STARD 2015 guideline where it applies to algorithms \cite{bossuyt2015}. The test-set image list, the CNN thresholds and the LLM prompts were frozen and committed to the repository before any model was run on the test set.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=4pt, minimum height=8mm},
+  arr/.style={-{Stealth[length=2mm]}}]
+\node[box, text width=12.6cm] (src) at (0,0) {HAM10000: 10\,015 dermoscopic images; melanoma (mel) and nevus (nv) kept};
+\node[box, text width=12.6cm] (split) at (0,-1.4) {Split by lesion with a fixed seed\\test and validation: histopathology-confirmed lesions, one image per lesion};
+\node[box, text width=3.6cm] (tr) at (-4.6,-3.1) {Training pool\\7\,386 images, 897 mel};
+\node[box, text width=3.6cm] (va) at (0,-3.1) {Validation\\40 images (20 mel)};
+\node[box, text width=3.6cm] (te) at (4.6,-3.1) {Test\\200 images (100 mel)\\frozen, used once};
+\node[box, text width=3.6cm] (cnn) at (-4.6,-5.1) {2 CNNs\\ResNet50, EfficientNet-B0};
+\node[box, text width=3.6cm] (llm) at (0,-5.1) {2 LLMs $\times$ 2 prompts\\GPT-4o, Claude Sonnet 5.5};
+\node[box, text width=12.6cm] (out) at (0,-7.0) {6 arms classify the same 200 test images: sensitivity, specificity, AUC, paired tests};
+\draw[arr] (src) -- (split);
+\draw[arr] (split.south -| tr) -- (tr); \draw[arr] (split) -- (va); \draw[arr] (split.south -| te) -- (te);
+\draw[arr] (tr) -- node[left, font=\scriptsize]{training} (cnn);
+\draw[arr, dashed] (va.south west) -- node[above left, font=\scriptsize, inner sep=1pt]{threshold} (cnn.north east);
+\draw[arr, dashed] (va) -- node[right, font=\scriptsize]{prompt pilot} (llm);
+\draw[arr] (cnn) -- (cnn |- out.north); \draw[arr] (llm) -- (out); \draw[arr] (te) -- (te |- out.north);
+\end{tikzpicture}
+\caption{Study design. Validation images were used to set the CNN thresholds and to test the LLM prompts; the frozen test set was used once by all six arms.}
+\label{fig:design}
+\end{figure}
+
+\subsection{Dataset selection and data}
+We compared four public dermoscopy sources against five criteria: at least 100 histopathology-confirmed melanomas and 100 nevi; lesion identifiers that allow a split by lesion; a licence that permits academic use; use in the reviewed studies; and a single, well-documented source (Table~\ref{tab:datasets}). HAM10000 \cite{tschandl2018} met all criteria; the ISIC Archive was kept as a reserve.
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{Candidate datasets and the decision.}
+\label{tab:datasets}
+\begin{tabularx}{\linewidth}{@{}p{2.2cm}LLp{2.4cm}@{}}
+\toprule
+Dataset & Strengths & Limitations for this study & Decision\\
+\midrule
+HAM10000 \cite{tschandl2018} & 10\,015 images; diagnosis method per image (incl.\ histopathology); lesion IDs; CC BY-NC 4.0; used in \cite{chen2025,wan2025,wang2025} & Mostly fair-skinned patients; public since 2018 & Chosen\\
+ISIC Archive & Very large; filterable by diagnosis and confirmation type & Licence and metadata vary per image; overlaps with HAM10000 & Reserve\\
+PH2 & Small, curated; used in \cite{perlmutter2026} & Only 40 melanomas & Rejected\\
+MILK10k & Paired clinical and dermoscopic images; used in \cite{frederickson2026} & Recent; little use in the reviewed studies & Rejected\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Only melanoma (mel) and melanocytic nevus (nv) images were used. The data contain 614 melanoma lesions, all histopathology-confirmed, and 5\,403 nevus lesions, of which 1\,367 are histopathology-confirmed. Images were split by lesion with a fixed seed (42), so that all images of a lesion stayed in one set. The test set (100 melanoma and 100 nevus lesions) and the validation set (20 + 20) contain only histopathology-confirmed lesions, one image per lesion. All other mel and nv images (7\,386 images, 5\,777 lesions, 897 melanoma images) formed the training pool. The remaining 192 images of test and validation lesions were excluded from training to prevent leakage, which was checked automatically.
+
+\subsection{CNN arms}
+ResNet50 \cite{he2016} and EfficientNet-B0 \cite{tan2019} were fine-tuned from ImageNet weights (timm \cite{wightman2019}). Images were resized to $224\times224$ pixels with random flips, rotations and mild colour jitter. Training used class-weighted cross-entropy, AdamW (learning rate $10^{-4}$) and early stopping on AUC in 15\,\% of the training lesions (1\,075 images), with a patience of four epochs. ResNet50 reached its best early-stopping AUC (0.946) after epoch 3 and stopped after epoch 7; EfficientNet-B0 reached 0.952 after epoch 7 and stopped after epoch 11. The decision threshold was chosen on the validation set with Youden's index \cite{youden1950}: 0.779 for ResNet50 (validation AUC 0.83) and 0.263 for EfficientNet-B0 (validation AUC 0.90). EfficientNet-B0 was therefore the prespecified best CNN.
+
+\subsection{LLM arms}
+We queried \texttt{gpt-4o-2024-08-06} (OpenAI) and \texttt{claude-sonnet-5-5} (Anthropic) through their APIs, each with a zero-shot and a few-shot prompt (arms LLM-1a/1b and LLM-2a/2b). Each image was sent in its own request at its original resolution ($600\times450$ pixels), without conversation history and in random order. GPT-4o used temperature~0; Claude Sonnet 5.5 does not accept a temperature setting and ran at its default. The maximum output length was 1\,000 tokens. The final zero-shot prompt (version 3) was:
+
+\begin{quote}\small\singlespacing
+\textit{This is a research benchmark on the public, anonymised HAM10000 dermoscopy dataset. Your answer is not used for diagnosis or patient care; it is only compared with the histopathology result to measure model accuracy. The image shows one melanocytic skin lesion. Give your best estimate of whether it is ``melanoma'' or ``nevus''. You must choose one, even if you are uncertain. Answer only with JSON, no other text: \{"diagnosis": "melanoma" | "nevus", "p\_melanoma": $<$integer 0--100$>$\}}
+\end{quote}
+
+\noindent The few-shot prompt added four fixed labelled examples (two melanomas, two nevi, histopathology-confirmed) from the training pool, the same for every image (full text in Appendix~\ref{app:prompts}). The stated probability was used for the ROC analysis and the stated diagnosis as the binary label. Refusals and answers without valid JSON were recorded as invalid and not repeated; network errors were retried up to three times. Every request was logged with model version, time, token use and the raw answer. Fifty randomly chosen test images were sent three times per arm to measure test--retest agreement.
+
+\paragraph{Prompt development.} Prompts were developed on the 40 validation images only, with an exit criterion of at least 95\,\% valid answers per arm and at most three revisions. With version~1, GPT-4o refused 17/40 (zero-shot) and 28/40 (few-shot) requests, and the Claude requests failed for configuration reasons (model identifier; unsupported temperature). Version~2 added the research framing and a forced choice, which removed nearly all GPT-4o refusals; four Claude zero-shot answers were cut off at the then limit of 100 tokens. Version~3 raised the limit to 1\,000 tokens without changing the text and reached 39--40 valid answers out of 40 in every arm; it was then frozen (Table~\ref{tab:pilot}).
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{Invalid answers out of 40 validation images per prompt version. Exit criterion: at most 2 invalid answers (95\,\% valid) in every arm.}
+\label{tab:pilot}
+\begin{tabularx}{\linewidth}{@{}lccccL@{}}
+\toprule
+Version & GPT-4o zero & GPT-4o few & Claude zero & Claude few & Change and reason\\
+\midrule
+v1 & 17 & 28 & 40 & 40 & First prompt; GPT-4o refusals, Claude configuration errors\\
+v2 & 0 & 1 & 4 & 1 & Research framing and forced choice; Claude answers cut off at 100 tokens\\
+v3 & 0 & 1 & 0 & 0 & Output limit 1\,000 tokens; frozen\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Outcomes and statistical analysis}
+Primary outcomes were sensitivity and specificity for melanoma and the area under the ROC curve (AUC), each with a 95\,\% confidence interval from 2\,000 stratified, paired bootstrap resamples \cite{efron1993}. Secondary outcomes were accuracy, F1, the rate of invalid answers, test--retest agreement (share of identical answers over three repeats, Fleiss' $\kappa$ \cite{fleiss1971} and mean pairwise Cohen's $\kappa$ \cite{cohen1960}) and cost per request. In the main analysis, invalid answers counted as wrong and received the worst-case probability for the AUC; a sensitivity analysis excluded them.
+
+Each LLM arm was compared with the best CNN, and each few-shot arm with its zero-shot arm (SQ1): McNemar's exact test \cite{mcnemar1947} for sensitivity (on melanomas) and specificity (on nevi), and DeLong's test \cite{delong1988,sun2014} for AUC, with Bonferroni correction for the six comparisons. The prespecified comparability criterion was an AUC difference below 0.05 with a 95\,\% CI that includes zero; as a stricter secondary check we report non-inferiority (lower CI bound above $-0.05$). With 100 melanomas, a sensitivity of 80\,\% has a 95\,\% CI of about $\pm8$ percentage points, so only large differences can be detected.
+
+\subsection{Implementation and reproducibility}
+CNNs were trained on an Apple M4 Pro (PyTorch 2.8.0, MPS backend; Python 3.9.6; timm 1.0.30; scikit-learn 1.6.1). All LLM requests were sent on 3 December 2026. Code, frozen split files, training logs, prompts, raw LLM outputs and analysis outputs are available at {https://github.com/annareedtz/melanoma-llm-vs-cnn}. The images are available from the original HAM10000 publication \cite{tschandl2018}.
+
+\subsection{Ethics and legal considerations}
+UiT's data protection officer (Sikt) assessed the project on 3 December 2026 and concluded that HAM10000 is anonymous, so the project processes no personal data and needs no assessment from Sikt. Because the dataset is licensed CC BY-NC 4.0, the images must not be used for commercial model training. We therefore verified on 3 December 2026 that sharing of API data for training was disabled at OpenAI and that the Anthropic organisation had not joined any data-sharing programme. Both providers retain API requests for up to 30 days for safety monitoring, and processing takes place outside the EU/EEA, which Sikt considered unproblematic for anonymous data. The study uses existing anonymous data without human participants and therefore falls outside the Norwegian Health Research Act. No result was used for patient care, and no model in this study is clinically validated.
+
+\subsection{Timeline and deviations from the approved plan}
+\label{sec:deviations}
+The approved plan foresaw eight weeks; the experiment was carried out in a compressed schedule (Table~\ref{tab:timeline}). The following deviations were made and are reported for transparency:
+
+\begin{itemize}
+\item CNNs were trained on a local Apple M4 Pro instead of Google Colab or a UiT GPU.
+\item Claude Sonnet 5.5 was chosen as the current mid-tier Claude model; it runs at its default temperature.
+\item Prompts were revised twice and the output limit was raised (within the planned maximum of three revisions).
+\item Repeats were made for 50 rather than all 200 test images, to save time and cost.
+\item SQ3 (lesion size) and the optional robustness test were not carried out and are left for future work.
+\item The literature search was not extended to further databases, as suggested in the feedback on assignment 2.
+\end{itemize}
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{Timeline of the execution.}
+\label{tab:timeline}
+\begin{tabularx}{\linewidth}{@{}p{3cm}L@{}}
+\toprule
+Date (2026) & Activity\\
+\midrule
+19 October & Design approved by course staff (assignment 2)\\
+18 November & Code development started: data split and CNN training\\
+26 November & LLM querying notebook, local training script and code repository; request for assessment sent to UiT's data protection officer (Sikt)\\
+3 December & Sikt's assessment received; API data-sharing settings verified; analysis script written\\
+3 December & Data split frozen and committed; CNN training and threshold selection\\
+3 December & LLM pilot on validation images (prompt versions 1--3); prompts frozen\\
+3 December & Test run: all six arms on the 200 test images; statistical analysis\\
+4--5 December & Report writing; submission\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+\section{Results}
+
+All six arms classified the same 200 test images (100 melanomas, 100 nevi). GPT-4o declined to classify 10 images in the few-shot condition; all other arms gave valid answers for every image (Table~\ref{tab:main}).
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{Diagnostic performance on the 200 test images. Invalid answers are counted as wrong. CIs from 2\,000 stratified bootstrap resamples. * prespecified best CNN.}
+\label{tab:main}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llccccc@{}}
+\toprule
+Arm & Model & Sens., \% (95\,\% CI) & Spec., \% (95\,\% CI) & Acc., \% & AUC (95\,\% CI) & Invalid\\
+\midrule
+CNN-1 & ResNet50 & 53.0 (43.0--63.0) & 97.0 (93.0--100) & 75.0 & 0.882 (0.834--0.924) & 0\\
+CNN-2* & EfficientNet-B0 & 86.0 (79.0--92.0) & 61.0 (52.0--71.0) & 73.5 & 0.847 (0.789--0.894) & 0\\
+LLM-1a & GPT-4o zero-shot & 79.0 (71.0--87.0) & 47.0 (37.0--57.0) & 63.0 & 0.694 (0.626--0.763) & 0\\
+LLM-1b & GPT-4o few-shot & 61.0 (52.0--71.0) & 49.0 (39.0--59.0) & 55.0 & 0.570 (0.490--0.647) & 10\\
+LLM-2a & Claude zero-shot & 88.0 (81.0--94.0) & 66.0 (56.0--75.0) & 77.0 & 0.791 (0.722--0.852) & 0\\
+LLM-2b & Claude few-shot & 87.0 (80.0--93.0) & 53.0 (43.0--62.0) & 70.0 & 0.763 (0.689--0.831) & 0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{LLMs versus the best CNN.} EfficientNet-B0 reached an AUC of 0.847 with a sensitivity of 86\,\% and a specificity of 61\,\%. Claude zero-shot came closest: its AUC was 0.056 lower (95\,\% CI $-0.125$ to $0.013$, adjusted $p = 0.66$), and its sensitivity and specificity differed by $+2$ and $+5$ percentage points (both adjusted $p = 1.0$; Table~\ref{tab:comp}). It had the highest accuracy of all arms (77\,\%). The AUC difference exceeded the prespecified margin of 0.05, so comparability was not established; non-inferiority was not shown either. GPT-4o zero-shot had a significantly lower AUC than the CNN ($-0.154$, adjusted $p = 0.002$). Both LLMs had high sensitivity (79--88\,\%) but low specificity (47--66\,\%), producing many false-positive melanoma calls (Figures~\ref{fig:roc}--\ref{fig:confusion}).
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{Paired comparisons. $\Delta$ = first arm minus second arm. $p$ values are Bonferroni-adjusted for six comparisons (McNemar for sensitivity and specificity, DeLong for AUC).}
+\label{tab:comp}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Comparison & $\Delta$ sens., pp & $p$ & $\Delta$ spec., pp & $p$ & $\Delta$ AUC (95\,\% CI) & $p$\\
+\midrule
+\multicolumn{7}{@{}l}{\textit{LLM versus best CNN (EfficientNet-B0)}}\\
+GPT-4o zero-shot & $-7$ & 1.00 & $-14$ & 0.36 & $-0.154$ ($-0.236$ to $-0.071$) & 0.002\\
+GPT-4o few-shot & $-25$ & $<0.001$ & $-12$ & 0.48 & $-0.277$ ($-0.363$ to $-0.192$) & $<0.001$\\
+Claude zero-shot & $+2$ & 1.00 & $+5$ & 1.00 & $-0.056$ ($-0.125$ to $+0.013$) & 0.66\\
+Claude few-shot & $+1$ & 1.00 & $-8$ & 1.00 & $-0.084$ ($-0.158$ to $-0.009$) & 0.17\\
+\multicolumn{7}{@{}l}{\textit{Few-shot versus zero-shot (SQ1)}}\\
+GPT-4o & $-18$ & 0.003 & $+2$ & 1.00 & $-0.124$ ($-0.190$ to $-0.057$) & 0.002\\
+Claude & $-1$ & 1.00 & $-13$ & 0.064 & $-0.028$ ($-0.073$ to $+0.017$) & 1.00\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\figfile{fig_roc.pdf}{0.62}{0.62}
+\caption{ROC curves of the six arms on the test set. Markers show each arm's operating point (CNN threshold or LLM label).}
+\label{fig:roc}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\figfile{fig_forest.pdf}{1}{0.36}
+\caption{Sensitivity, specificity and AUC with 95\,\% bootstrap confidence intervals for each arm.}
+\label{fig:forest}
+\end{figure}
+
+\paragraph{Few-shot prompting (SQ1).} Few-shot prompting did not reduce the gap; it made both LLMs worse. For GPT-4o, AUC fell by 0.124 and sensitivity by 18 percentage points (adjusted $p = 0.002$ and $0.003$). For Claude, specificity fell by 13 points (unadjusted $p = 0.011$, adjusted $p = 0.064$) with no clear change in AUC. The ten GPT-4o refusals were split evenly between melanomas and nevi. Excluding them raised the few-shot AUC from 0.570 to 0.632 (sensitivity 64.2\,\%, specificity 51.6\,\%), which remained below the zero-shot AUC of 0.694 (Table~\ref{tab:sens}). The conclusion for SQ1 therefore does not depend on how refusals are handled.
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{Sensitivity analysis: GPT-4o few-shot with and without its ten invalid answers. The other arms had no invalid answers and are unchanged.}
+\label{tab:sens}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+GPT-4o & Answers & Sensitivity, \% & Specificity, \% & AUC\\
+\midrule
+Zero-shot & 200 & 79.0 & 47.0 & 0.694\\
+Few-shot, invalid counted as wrong & 200 & 61.0 & 49.0 & 0.570\\
+Few-shot, invalid excluded & 190 & 64.2 & 51.6 & 0.632\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Test--retest agreement (SQ2).} Claude gave the same answer in all three repeats for 94--96\,\% of the 50 images ($\kappa$ 0.92--0.94), GPT-4o for 84--86\,\% ($\kappa$ 0.76--0.83) (Table~\ref{tab:retest}), even though GPT-4o ran at temperature 0 and Claude at its default.
+
+\begin{table}[ht]
+\centering\footnotesize
+\caption{Test--retest agreement over three repeats for 50 test images.}
+\label{tab:retest}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Arm & Identical in all 3 repeats, \% & Fleiss' $\kappa$ & Mean pairwise Cohen's $\kappa$\\
+\midrule
+GPT-4o zero-shot & 84.0 & 0.758 & 0.758\\
+GPT-4o few-shot & 86.0 & 0.826 & 0.827\\
+Claude zero-shot & 94.0 & 0.919 & 0.919\\
+Claude few-shot & 96.0 & 0.942 & 0.942\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\figfile{fig_confusion.pdf}{0.85}{0.58}
+\caption{Confusion matrices on the 200 test images (rows: histopathology; columns: prediction). Invalid answers are counted as wrong.}
+\label{fig:confusion}
+\end{figure}
+
+\paragraph{Second CNN and cost.} ResNet50 had the highest AUC of all arms (0.882), but its validation threshold of 0.779 gave a sensitivity of only 53\,\% at a specificity of 97\,\%. The 1\,200 LLM test requests cost about 4.12 USD in total, 0.31--0.38 US cents per request.
+
+\paragraph{Hypotheses.} H$_0$ was rejected only for GPT-4o few-shot (lower sensitivity); for the other three LLM configurations, including the best-performing one (Claude zero-shot), no significant difference in sensitivity or specificity from the best CNN was found. H$_1$ was partly supported: the CNN had a higher AUC than both zero-shot LLMs (significant for GPT-4o only), but not a higher specificity, and few-shot prompting widened rather than narrowed the gap.
+
+% ============================================================================
+\section{Discussion}
+
+\paragraph{Principal findings.} On the same 200 histopathology-confirmed images, the best zero-shot LLM (Claude Sonnet 5.5) was not significantly worse than a fine-tuned EfficientNet-B0 at its operating point, but its AUC was lower, and the study could not establish comparability. GPT-4o was clearly worse. These results sit between the earlier head-to-head studies: unlike Reiter et al.\ \cite{reiter2026}, no LLM outperformed the CNN, but the gap for the newer model was smaller than in Chen et al.\ and Wan et al.\ \cite{chen2025,wan2025}. The difference between GPT-4o (2024, now deprecated) and Claude Sonnet 5.5 (2026) may reflect model age as much as provider.
+
+\paragraph{Direction of errors.} Both LLMs leaned towards calling lesions melanoma: high sensitivity, low specificity. This is the opposite of the reviewed studies, where LLMs tended to miss melanomas \cite{guler2026,wang2025}. A possible cause is our prompt, which stressed a forced choice in a research context; prompt wording is known to shift LLM behaviour. In triage, false positives cost unnecessary referrals while false negatives cost missed melanomas, so this bias is less dangerous, but it would increase the workload of specialist services.
+
+\paragraph{Few-shot prompting.} Four fixed examples made both models worse, which contradicts our hypothesis and the improvement reported by Moon and Hong \cite{moon2025}, who retrieved examples similar to each query image. Fixed examples may anchor the model on features that do not generalise, and GPT-4o refused more often when several medical images were shown together. For practice, this suggests that adding examples to a prompt is not a safe default.
+
+\paragraph{Stability.} Claude was more stable across repeats than GPT-4o despite running at its default temperature. Even so, 4--16\,\% of images received different answers on repeated queries, which matters for any service where the same patient image could be sent twice.
+
+\paragraph{Thresholds and probabilities.} ResNet50 had the best ranking ability but an impractical operating point, because Youden's index on only 40 validation images is unstable. The LLMs state their probability as an integer of their own choosing, which may cluster on a few values; this gives stepped ROC curves and may underestimate their AUC; at their own decision label, Claude zero-shot matched the CNN.
+
+\paragraph{Implications for IT-supported health services.} A general LLM costs less than half a US cent per image and needs no training data, but it is not validated as a medical device, its versions change (GPT-4o was deprecated during this study), and its answers vary between queries. Our results do not support using general chatbots for melanoma triage; a dedicated, validated classifier remains the safer choice.
+
+\paragraph{Limitations.} First, the CNNs were trained on HAM10000 and tested in-distribution, while the LLMs were tested zero-shot; this favours the CNNs. Second, HAM10000 has been public since 2018 and may be part of the LLMs' training data, which could inflate their results. Third, the test and validation sets contain only excised, histopathology-confirmed nevi, which are harder than the follow-up nevi in the training pool; validation AUCs (0.83--0.90) were accordingly lower than early-stopping AUCs (about 0.95). Fourth, 200 test images can detect only large differences, and 40 validation images gave unstable thresholds. Fifth, GPT-4o and Claude ran at different temperatures, and results describe specific model versions on one date. Sixth, HAM10000 comes mostly from fair-skinned patients and curated images, so results may not transfer to other populations or smartphone photographs. Finally, the literature review was screened by one reviewer from abstracts in two databases.
+
+\paragraph{Future work.} A larger, external test set (for example from the ISIC Archive or MILK10k), retrieval-based rather than fixed few-shot examples, the planned analysis of small lesions (SQ3), and a reader study of clinicians with and without AI support would address the main limitations.
+
+% ============================================================================
+\section{Conclusion}
+In a paired comparison on 200 histopathology-confirmed dermoscopic images, the best general-purpose LLM, Claude Sonnet 5.5 used zero-shot, was not significantly worse than a fine-tuned CNN at its operating point, but its AUC was lower and comparability could not be shown. GPT-4o performed clearly worse, and few-shot prompting made both LLMs worse. General-purpose LLMs are not yet a substitute for dedicated, validated classifiers in melanoma detection.
+
+% ============================================================================
+\section*{Author contributions (CRediT)}
+\textbf{Anna Reedtz} carried out all work specific to assignment 3: Methodology (revised design, data access, ethics assessment), Software, Investigation (CNN training and LLM experiments), Data curation, Formal analysis, Visualization, Project administration, and Writing -- original draft and review \& editing of this report.
+\textbf{Timothée Bruniaux} (literature search, screening and summary of the included studies) and \textbf{Karim Nasri} (experimental design, models, prompts, evaluation criteria and statistics plan) contributed to the approved design in assignment 2, on which Sections 2 and 3 build. They did not take part in assignment 3.
+
+\section*{Declaration of AI use}
+Claude (Anthropic), a chat-based AI assistant, was used during this assignment: to obtain feedback on the assignment 2 report, to debug the code for data splitting, CNN training, LLM querying and statistical analysis, to draft the email to the data protection officer, and to draft and edit the text of this report from the group's own results. Anna Reedtz ran all experiments, checked the code's outputs at each step, and is responsible for the content. The assistant is made by the same company as one of the evaluated models; all comparisons were prespecified and computed by the released scripts, and the raw outputs are available for verification. A representative log of prompts is given in Appendix~\ref{app:ailog}.
+
+% ============================================================================
+\begin{singlespace}
+\small
+\begin{thebibliography}{99}
+\setlength{\itemsep}{1pt}
+
+\bibitem{bossuyt2015} Bossuyt PM, Reitsma JB, Bruns DE, et al. STARD 2015: an updated list of essential items for reporting diagnostic accuracy studies. BMJ. 2015;351:h5527.
+
+\bibitem{chen2025} Chen Y-H, Chang T-T, Xue Y-Z, Sung W-H, Lin C-Y. Evaluating the feasibility of vision-language models in skin cancer detection: a comparative study with CNNs and vision transformers. In: 2025 IEEE Conf.\ on Computational Intelligence in Bioinformatics and Computational Biology (CIBCB); 2025. p.~1--7. doi:10.1109/CIBCB66090.2025.11177070
+
+\bibitem{cohen1960} Cohen J. A coefficient of agreement for nominal scales. Educ Psychol Meas. 1960;20(1):37--46.
+
+\bibitem{delong1988} DeLong ER, DeLong DM, Clarke-Pearson DL. Comparing the areas under two or more correlated receiver operating characteristic curves: a nonparametric approach. Biometrics. 1988;44(3):837--845.
+
+\bibitem{efron1993} Efron B, Tibshirani RJ. An Introduction to the Bootstrap. New York: Chapman \& Hall; 1993.
+
+\bibitem{esteva2017} Esteva A, Kuprel B, Novoa RA, et al. Dermatologist-level classification of skin cancer with deep neural networks. Nature. 2017;542(7639):115--118.
+
+\bibitem{fleiss1971} Fleiss JL. Measuring nominal scale agreement among many raters. Psychol Bull. 1971;76(5):378--382.
+
+\bibitem{frederickson2026} Frederickson KL, Adunyah SE, Wang Q. Evaluation of GPT-5.2 for melanoma detection across skin tones. Front Med. 2026;13:1816102. doi:10.3389/fmed.2026.1816102
+
+\bibitem{gershenwald2017} Gershenwald JE, Scolyer RA, Hess KR, et al. Melanoma staging: evidence-based changes in the American Joint Committee on Cancer eighth edition cancer staging manual. CA Cancer J Clin. 2017;67(6):472--492.
+
+\bibitem{guler2026} Guler I, Kraus A, Grieb G, et al. AI in dermato-oncology: diagnostic performance and prompt-injection vulnerability of vision-language models in dermoscopic skin cancer assessment. Cancers. 2026;18(11). doi:10.3390/cancers18111750
+
+\bibitem{haenssle2018} Haenssle HA, Fink C, Schneiderbauer R, et al. Man against machine: diagnostic performance of a deep learning convolutional neural network for dermoscopic melanoma recognition in comparison to 58 dermatologists. Ann Oncol. 2018;29(8):1836--1842.
+
+\bibitem{he2016} He K, Zhang X, Ren S, Sun J. Deep residual learning for image recognition. In: Proc.\ IEEE Conf.\ on Computer Vision and Pattern Recognition (CVPR); 2016. p.~770--778.
+
+\bibitem{liu2024} Liu X, Duan C, Kim M-K, et al. Claude 3 Opus and ChatGPT with GPT-4 in dermoscopic image analysis for melanoma diagnosis: comparative performance analysis. JMIR Med Inform. 2024;12:e59273. doi:10.2196/59273
+
+\bibitem{mcnemar1947} McNemar Q. Note on the sampling error of the difference between correlated proportions or percentages. Psychometrika. 1947;12(2):153--157.
+
+\bibitem{moon2025} Moon J, Hong C. Multimodal clinical decision support for melanoma diagnosis using retrieval-augmented generation and vision-language models. In: 2025 IEEE Int.\ Conf.\ on Advanced Visual and Signal-Based Systems (AVSS); 2025. p.~1--6. doi:10.1109/AVSS65446.2025.11149924
+
+\bibitem{page2021} Page MJ, McKenzie JE, Bossuyt PM, et al. The PRISMA 2020 statement: an updated guideline for reporting systematic reviews. BMJ. 2021;372:n71.
+
+\bibitem{perlmutter2026} Perlmutter JW, Milkovich J, Fremont S, et al. Beyond the surface: assessing GPT-4's accuracy in detecting melanoma and suspicious skin lesions from dermoscopic images. Plast Surg. 2026;34(2):293. doi:10.1177/22925503251315489
+
+\bibitem{reiter2026} Reiter O, Navarrete-Dechent C, Atlas M, et al. Beyond black-box AI: comparing ChatGPT-4 interpretability and accuracy to CNNs in melanocytic lesions diagnosis. J Dtsch Dermatol Ges. 2026;24(8):e1087--e1095. doi:10.1111/ddg.70039
+
+\bibitem{sun2014} Sun X, Xu W. Fast implementation of DeLong's algorithm for comparing the areas under correlated receiver operating characteristic curves. IEEE Signal Process Lett. 2014;21(11):1389--1393.
+
+\bibitem{tan2019} Tan M, Le QV. EfficientNet: rethinking model scaling for convolutional neural networks. In: Proc.\ 36th Int.\ Conf.\ on Machine Learning (ICML); 2019. p.~6105--6114.
+
+\bibitem{tschandl2018} Tschandl P, Rosendahl C, Kittler H. The HAM10000 dataset, a large collection of multi-source dermatoscopic images of common pigmented skin lesions. Sci Data. 2018;5:180161. doi:10.1038/sdata.2018.161
+
+\bibitem{vestergaard2008} Vestergaard ME, Macaskill P, Holt PE, Menzies SW. Dermoscopy compared with naked eye examination for the diagnosis of primary melanoma: a meta-analysis of studies performed in a clinical setting. Br J Dermatol. 2008;159(3):669--676.
+
+\bibitem{wan2025} Wan Z, Guo Y, Bao S, Wang Q, Malin BA. Evaluating sex and age biases in multimodal large language models for skin disease identification from dermatoscopic images. Health Data Sci. 2025;5:0256. doi:10.34133/hds.0256
+
+\bibitem{wang2025} Wang Q, Amugo I, Rajakaruna H, et al. Evaluating GPT-5 for melanoma detection using dermoscopic images. Diagnostics. 2025;15(23). doi:10.3390/diagnostics15233052
+
+\bibitem{wightman2019} Wightman R. PyTorch Image Models (timm). GitHub repository; 2019. \url{https://github.com/huggingface/pytorch-image-models}
+
+\bibitem{youden1950} Youden WJ. Index for rating diagnostic tests. Cancer. 1950;3(1):32--35.
+
+\end{thebibliography}
+\end{singlespace}
+
+% ============================================================================
+\appendix
+\section{Few-shot prompt (version 3)}
+\label{app:prompts}
+\noindent The few-shot request contained, in this order: an introduction, four labelled example images, the task and the test image.
+
+\begin{quote}\small\singlespacing
+\textit{This is a research benchmark on the public, anonymised HAM10000 dermoscopy dataset. Your answer is not used for diagnosis or patient care; it is only compared with the histopathology result. Here are labelled example images from the same dataset.}\\[2pt]
+\textit{Example 1: diagnosis = [label]} \enspace [image] \enspace \ldots \enspace \textit{Example 4: diagnosis = [label]} \enspace [image]\\[2pt]
+\textit{Now give your best estimate for the following image, which shows one melanocytic skin lesion: is it ``melanoma'' or ``nevus''? You must choose one, even if you are uncertain. Answer only with JSON, no other text: \{"diagnosis": "melanoma" | "nevus", "p\_melanoma": $<$integer 0--100$>$\}} \enspace [test image]
+\end{quote}
+
+\noindent The image IDs of the four examples and the exact prompt texts of all versions are stored in \texttt{results/llm/prompts\_v1--v3.json} in the repository.
+
+\section{Representative log of AI assistant use}
+\label{app:ailog}
+
+\begin{table}[H]
+\centering\footnotesize
+\caption{Representative prompts to the AI assistant (Claude, Anthropic) during assignment 3, summarised.}
+\begin{tabularx}{\linewidth}{@{}cLL@{}}
+\toprule
+\# & Prompt (summary) & How the output was used\\
+\midrule
+1 & ``Here is our assignment 2 report and the assignment text. Please give feedback.'' & Feedback on hypotheses, comparability criterion and limitations; used to revise the design and this report\\
+2 & ``How do I start training the models?'' / ``Review this script for the LLMs.'' & Review code for the data split, CNN training and LLM querying; run and checked by the author step by step\\
+3 & Pilot outputs pasted with ``what is wrong?'' & Diagnosis of refusals, configuration errors and truncated answers; led to prompt versions 2 and 3\\
+4 & Analysis output pasted with ``what do the results mean?'' & Interpretation of the tables against the hypotheses; checked against the prespecified plan\\
+5 & ``Start building the report.'' & First LaTeX outline draft built from the group's assignment 2 report, then edited by the author\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+
+
+\end{document}
